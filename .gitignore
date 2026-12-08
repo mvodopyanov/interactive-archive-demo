@@ -1,0 +1,7 @@
+data/
+backups/
+.env
+.venv/
+__pycache__/
+.tmp-tests/
+*.sqlite*

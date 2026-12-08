@@ -1,0 +1,731 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Интерактивный архив — демоверсия</title>
+<style>
+:root{
+  --bg:#f4efe6; --paper:#fffdf9; --ink:#2b2724; --muted:#6f685f; --faint:#a39b8e; --line:#e3dacb;
+  --doc:#2e7d4f; --doc-t:#e6f3eb; --word:#3b6ea5; --word-t:#e8eff8; --prob:#b07316; --prob-t:#fbf0dc; --patr:#8d96a0; --patr-t:#eff1f3;
+  --shadow:0 1px 2px rgba(60,40,10,.06),0 8px 22px rgba(60,40,10,.08);
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;
+  -webkit-print-color-adjust:exact;print-color-adjust:exact}
+a{color:#2f6690}
+button{font:inherit}
+.serif{font-family:Georgia,Cambria,"Times New Roman",serif}
+
+/* шапка */
+header{padding:22px 28px 10px;display:flex;flex-wrap:wrap;gap:10px 28px;align-items:flex-end;justify-content:space-between}
+h1{font-family:Georgia,Cambria,serif;font-size:32px;margin:0;letter-spacing:.2px}
+.sub{color:var(--muted);font-size:14.5px;margin:4px 0 0;max-width:760px;line-height:1.45}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:0 28px 12px;font-size:13px;color:var(--ink)}
+.legend .it{display:flex;align-items:center;gap:7px}
+.sw{width:28px;height:18px;border-radius:6px;background:#fff;border:2px solid #6d665c}
+.sw.word{border-style:dotted}.sw.prob{border-style:dashed}.sw.patr{border:1.5px dashed var(--patr);background:#f7f7f8}
+.dot{width:12px;height:12px;border-radius:50%}
+.legend .sep{width:1px;height:20px;background:var(--line)}
+.legend .hint{color:var(--muted)}
+
+/* окно древа */
+#viewport{position:relative;margin:0 16px;height:calc(100vh - 150px);min-height:460px;overflow:hidden;border-radius:16px;
+  background:var(--paper);border:1px solid var(--line);cursor:grab;touch-action:none}
+#viewport.drag{cursor:grabbing}
+#stage{position:absolute;left:0;top:0;transform-origin:0 0}
+#wires{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.toolbar{position:absolute;right:14px;top:14px;z-index:5;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.toolbar button,.toolbar select{background:#fff;border:1px solid var(--line);border-radius:10px;height:36px;min-width:36px;padding:0 10px;
+  font-size:15px;color:var(--ink);cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.toolbar select{max-width:230px;font-size:13.5px}
+.toolbar button:hover{background:#f7f2ea}
+.zoomhint{position:absolute;left:14px;bottom:10px;font-size:12px;color:var(--faint);z-index:5;pointer-events:none}
+
+/* ветки — подложки */
+.zone{position:absolute;border-radius:22px;pointer-events:none}
+.zone .zl{position:absolute;left:18px;top:12px;white-space:nowrap;font-family:Georgia,serif;font-size:32px;font-weight:700;letter-spacing:.3px}
+.genl{position:absolute;left:12px;width:130px;font-size:12.5px;letter-spacing:1.3px;text-transform:uppercase;color:var(--faint);font-weight:600;line-height:1.35}
+.genl b{display:block;font-family:Georgia,serif;font-size:21px;line-height:1.2;letter-spacing:0;text-transform:none;color:var(--muted);font-weight:400}
+
+/* карточки на древе */
+.card{position:absolute;width:232px;background:#fff;border-radius:14px;padding:10px 12px 9px;box-shadow:var(--shadow);
+  border:2px solid var(--bc,#6d665c);cursor:pointer;transition:transform .12s, box-shadow .12s, opacity .15s}
+.card:hover{transform:translateY(-2px);box-shadow:0 2px 4px rgba(60,40,10,.08),0 14px 30px rgba(60,40,10,.14)}
+.card.s-word{border-style:dotted}.card.s-prob{border-style:dashed}
+.card.s-patr,.card.s-unk{border:1.5px dashed var(--patr);background:#fafafa;box-shadow:none}
+.card.s-self{background:#2c3e55;border-color:#2c3e55;color:#fff}
+.card .rl{font-size:11px;font-weight:600;color:var(--bc,#8a7f6e);line-height:1.3;margin-bottom:6px;letter-spacing:.2px}
+.card.s-self .rl{color:#c9d3df}
+.card .hd{display:flex;gap:10px;align-items:center}
+.ava{flex:0 0 44px;width:44px;height:44px;border-radius:50%;background:var(--bc,#8a7f6e);color:#fff;display:flex;align-items:center;justify-content:center;
+  font-family:Georgia,serif;font-size:17px;font-weight:700;overflow:hidden;opacity:.92}
+.ava img{width:100%;height:100%;object-fit:cover}
+.s-patr .ava,.s-unk .ava{background:#c9ced4}
+.card .sn{font-family:Georgia,Cambria,serif;font-size:17px;font-weight:700;line-height:1.15}
+.card .nm{font-size:14px;font-weight:600;line-height:1.25}
+.card .md{font-size:11.5px;font-style:italic;color:var(--muted);line-height:1.3;margin-top:5px}
+.card .dt{font-size:12.5px;margin-top:7px;font-variant-numeric:tabular-nums}
+.card .pl{font-size:12px;color:var(--muted);line-height:1.3}
+.card.s-self .pl,.card.s-self .dt{color:#e6ecf3}
+.card .sm{font-size:12px;color:#4d4842;margin-top:7px;padding-top:7px;border-top:1px dashed var(--line);line-height:1.38;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.card.s-self .sm{color:#e6ecf3;border-color:rgba(255,255,255,.2)}
+.card .ft{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center}
+.badge{font-size:10.5px;font-weight:600;padding:2px 8px;border-radius:999px;letter-spacing:.2px}
+.b-doc{background:var(--doc-t);color:var(--doc)}.b-word{background:var(--word-t);color:var(--word)}
+.b-prob{background:var(--prob-t);color:var(--prob)}.b-patr,.b-unk{background:var(--patr-t);color:#6c757f}
+.b-self{background:rgba(255,255,255,.16);color:#fff}
+.tag{font-size:10.5px;font-weight:600;padding:2px 8px;border-radius:999px;background:#f6ecd9;color:#8a5a12;display:inline-flex;gap:4px;align-items:center}
+.tag svg{width:11px;height:11px}
+.tag.ph{background:#eef0f3;color:#556}
+
+/* маленькие карточки: братья, сёстры, вторые супруги */
+.chip{position:absolute;width:176px;background:#fff;border-radius:11px;padding:7px 10px 7px;border:1.5px solid var(--bc,#8a7f6e);
+  box-shadow:0 1px 2px rgba(60,40,10,.05),0 4px 10px rgba(60,40,10,.06);cursor:pointer;transition:transform .12s,opacity .15s}
+.chip:hover{transform:translateY(-1px)}
+.chip.s-word{border-style:dotted}.chip.s-prob{border-style:dashed}.chip.s-patr,.chip.s-unk{border:1.5px dashed var(--patr);background:#fafafa}
+.chip.nest{width:158px}
+.chip .cr{font-size:10.5px;color:var(--bc,#8a7f6e);font-weight:600;line-height:1.25}
+.chip .cn{font-size:13px;font-weight:600;line-height:1.25;margin-top:2px}
+.chip .cn span{font-family:Georgia,serif;font-weight:700}
+.chip .cd{font-size:11.5px;color:var(--muted);margin-top:2px}
+.chip .tag{margin-top:4px}
+.chip.spouse{background:#fffaf2}
+
+#stage.hlmode .card,#stage.hlmode .chip{opacity:.28}
+#stage.hlmode .hl{opacity:1}
+#wires path{transition:opacity .15s}
+#wires.hlmode path{opacity:.18}
+#wires.hlmode path.hl{opacity:1;stroke-width:3.2}
+
+/* разделы под древом */
+section{padding:6px 28px 4px}
+h2{font-family:Georgia,serif;font-size:24px;margin:26px 0 4px}
+.h2sub{color:var(--muted);font-size:14px;margin:0 0 14px}
+.checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
+.ck{background:#fff;border:1px solid var(--line);border-left:4px solid var(--prob);border-radius:12px;padding:12px 14px}
+.ck h3{margin:0 0 2px;font-size:15px}.ck .who{font-size:11.5px;color:var(--faint);margin-bottom:7px}
+.ck p{margin:0 0 7px;font-size:13px;line-height:1.42;color:#3c3832}
+.ck .how{background:var(--prob-t);border-radius:8px;padding:6px 9px;margin:0;font-size:12.5px}.ck .how b{color:var(--prob)}
+.idx{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.idx .grp{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.idx h3{margin:0 0 8px;font-family:Georgia,serif;font-size:17px}
+.idx a{display:block;font-size:13.5px;padding:3px 0;color:var(--ink);text-decoration:none;cursor:pointer}
+.idx a:hover{color:#2f6690}.idx a small{color:var(--muted)}
+.places{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.pl-card{background:#fff;border:1px solid var(--line);border-left:5px solid #8a7f6e;border-radius:12px;padding:14px 16px;cursor:pointer}
+.pl-card:hover{background:#fffaf2}
+.pl-card h3{margin:0 0 6px;font-family:Georgia,serif;font-size:18px}
+.pl-card p{margin:0;font-size:13.5px;line-height:1.45;color:#3c3832}
+.idx a .off{color:#a07a3a;font-size:11.5px;margin-left:4px}
+.foot{margin:26px 28px 30px;font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:10px;line-height:1.5}
+
+/* большая карточка */
+#modal{position:fixed;inset:0;z-index:50;display:none;align-items:flex-start;justify-content:center;background:rgba(32,26,20,.42);
+  padding:4vh 16px;overflow:auto;backdrop-filter:blur(2px)}
+#modal.open{display:flex}
+.mbox{position:relative;width:min(980px,100%);background:var(--paper);border-radius:22px;box-shadow:0 30px 80px rgba(20,10,0,.35);overflow:hidden}
+.mhead{position:relative;padding:26px 30px 20px;display:flex;gap:22px;align-items:center;background:linear-gradient(135deg,var(--bc) 0%,color-mix(in srgb,var(--bc) 70%,#000) 100%);color:#fff}
+.mhead .big{flex:0 0 112px;width:112px;height:112px;border-radius:50%;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;
+  font-family:Georgia,serif;font-size:42px;font-weight:700;overflow:hidden;border:3px solid rgba(255,255,255,.55);cursor:pointer}
+.mhead .big img{width:100%;height:100%;object-fit:cover}
+.mhead .rl{font-size:13px;opacity:.85;font-weight:600;letter-spacing:.2px}
+.mhead h2{margin:4px 0 2px;color:#fff;font-size:30px;line-height:1.15}
+.mhead .md{font-style:italic;opacity:.85;font-size:14px}
+.mhead .meta{margin-top:8px;font-size:14.5px;display:flex;flex-wrap:wrap;gap:4px 18px;opacity:.95}
+.mhead .badge{background:rgba(255,255,255,.2);color:#fff;margin-left:2px}
+.mclose{position:absolute;right:14px;top:12px;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.2);color:#fff;font-size:22px;cursor:pointer}
+.mclose:hover{background:rgba(255,255,255,.32)}
+.mshort{padding:14px 30px;font-size:15.5px;line-height:1.5;border-bottom:1px solid var(--line);background:#fff}
+.tabs{display:flex;gap:4px;padding:12px 26px 0;border-bottom:1px solid var(--line);background:#fff;flex-wrap:wrap}
+.tabs button{border:0;background:none;padding:10px 14px 11px;font-size:14.5px;font-weight:600;color:var(--muted);cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-1px}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--bc)}
+.tabs button .n{font-weight:400;color:var(--faint);margin-left:4px}
+.tab{display:none;padding:22px 30px 30px;font-size:15px;line-height:1.6}
+.tab.on{display:block}
+.tab p{margin:0 0 12px}.tab ul{margin:0 0 14px;padding-left:22px}.tab li{margin:3px 0}
+.tab h4{font-family:Georgia,serif;font-size:19px;margin:22px 0 10px}
+.tab h4:first-child{margin-top:0}
+.fam{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin:22px 0 4px;padding-top:18px;border-top:1px solid var(--line)}
+.fam .fg b{display:block;font-size:11.5px;letter-spacing:1px;text-transform:uppercase;color:var(--faint);margin-bottom:6px}
+.pill{display:inline-block;border:1.5px solid var(--bc,#8a7f6e);border-radius:9px;padding:4px 10px;margin:0 6px 6px 0;font-size:13.5px;cursor:pointer;background:#fff}
+.pill:hover{background:#f7f2ea}.pill small{color:var(--muted)}
+.facts{display:grid;grid-template-columns:170px 1fr;gap:8px 18px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:22px}
+.facts dt{color:var(--muted);font-size:13.5px}.facts dd{margin:0;font-size:14.5px}
+.awards{display:grid;grid-template-columns:1fr;gap:14px;margin-bottom:8px}
+.aw{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;gap:14px;align-items:flex-start}
+.aw img{flex:0 0 auto;width:92px;height:160px;object-fit:contain;cursor:zoom-in;filter:drop-shadow(0 4px 6px rgba(0,0,0,.18))}
+.aw .an{font-family:Georgia,serif;font-size:17px;font-weight:700;line-height:1.25}
+.aw .ad{font-size:13px;color:var(--muted);margin-top:4px}
+.aw .at{font-size:13.5px;line-height:1.5;margin-top:8px;color:#3a3530}
+.aw.wide{grid-column:1/-1}
+.tl{position:relative;margin:0 0 10px;padding-left:22px}
+.tl:before{content:"";position:absolute;left:6px;top:6px;bottom:6px;width:2px;background:color-mix(in srgb,var(--bc) 35%,#fff)}
+.tl .ti{position:relative;margin:0 0 12px}
+.tl .ti:before{content:"";position:absolute;left:-21px;top:7px;width:12px;height:12px;border-radius:50%;background:#fff;border:3px solid var(--bc)}
+.tl .tw{font-weight:700;font-size:14px}
+.tl .tt{font-size:14.5px;line-height:1.5}
+.note{color:var(--muted);font-size:13.5px;background:#fbf7ef;border-radius:10px;padding:9px 12px;margin:0 0 14px}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px}
+.gal figure{margin:0;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:zoom-in}
+.gal img{width:100%;height:170px;object-fit:cover;display:block;background:#f2ede4}
+.gal.docs img{object-fit:contain;padding:6px;height:150px}
+.gal.era img{object-fit:contain;padding:4px;height:170px}
+.gal figcaption small{display:block;color:var(--muted);font-size:11.5px;margin-top:4px;line-height:1.35}
+.empty.small{padding:14px;font-size:13.5px;margin-bottom:6px}
+.gal figcaption{font-size:12.5px;line-height:1.35;padding:8px 10px;color:#3c3832}
+.empty{border:2px dashed var(--line);border-radius:14px;padding:22px;text-align:center;color:var(--muted);font-size:14px;line-height:1.55}
+.empty code{background:#f3eee5;padding:1px 6px;border-radius:5px;font-size:13px}
+.src{font-size:13.5px;color:#4b463f}
+/* просмотр картинки */
+#lb{position:fixed;inset:0;z-index:60;background:rgba(10,8,6,.9);display:none;align-items:center;justify-content:center;flex-direction:column;padding:20px}
+#lb.open{display:flex}
+#lb img{max-width:96vw;max-height:84vh;object-fit:contain;background:#fff;border-radius:6px}
+#lb .cap{color:#eee;font-size:14px;margin-top:12px;text-align:center;max-width:900px}
+#lb button{position:absolute;top:50%;transform:translateY(-50%);width:48px;height:64px;border:0;border-radius:12px;background:rgba(255,255,255,.12);color:#fff;font-size:28px;cursor:pointer}
+#lb .prev{left:14px}#lb .next{right:14px}
+#lb .x{top:20px;right:20px;transform:none;width:44px;height:44px;border-radius:50%;font-size:22px}
+
+body.static #viewport{height:auto;overflow:visible;border:0;background:none;margin:0;cursor:default}
+body.static .toolbar,body.static .zoomhint{display:none}
+@media (max-width:700px){
+  header{padding:16px 16px 8px}h1{font-size:25px}.legend{padding:0 16px 10px}#viewport{margin:0 8px;height:calc(100vh - 190px)}
+  .mhead{flex-direction:column;align-items:flex-start;padding:20px}.mhead h2{font-size:24px}.tab{padding:18px}.mshort{padding:12px 18px}
+  .facts{grid-template-columns:1fr}.tabs{padding:8px 10px 0}section{padding:6px 16px}
+}
+@media print{#viewport{height:auto;overflow:visible;border:0}.toolbar,.zoomhint{display:none}}
+</style>
+</head>
+<body><div style="padding:12px;background:#f8e6bd;text-align:center">Все персонажи, даты и связи вымышлены. Демонстрация технологии.</div>
+<header>
+  <div>
+    <h1>Интерактивный архив — демоверсия</h1>
+    <p class="sub">Сверху — самые старшие, внизу — центральная карточка. Муж и жена стоят рядом; от линии между ними вниз идёт линия к ребёнку. Братья и сёстры — маленькие карточки на той же черте. <b>Нажмите на любого человека</b> — откроется его большая карточка.</p>
+  </div>
+</header>
+<div class="legend" id="legend"></div>
+<div id="viewport">
+  <div class="toolbar">
+    <select id="pick" title="Найти человека"><option value="">Найти человека…</option></select>
+    <button id="zin" title="Крупнее">+</button><button id="zout" title="Мельче">−</button><button id="zfit" title="Показать всё древо">Всё древо</button>
+  </div>
+  <div class="zoomhint">Колёсико мыши — крупнее/мельче · перетаскивайте древо мышью</div>
+  <div id="stage"><svg id="wires" xmlns="http://www.w3.org/2000/svg"></svg></div>
+</div>
+<section>
+  <h2>Все люди древа</h2>
+  <p class="h2sub">По родам. Нажмите на имя — откроется карточка.</p>
+  <div class="idx" id="idx"></div>
+</section>
+<section>
+  <h2>Места рода</h2>
+  <p class="h2sub">Сёла, имения и приходы, где жили наши. Нажмите на место — откроется карточка: история, кто из наших там жил, крепостные и помещики.</p>
+  <div class="places" id="places"></div>
+</section>
+<section>
+  <h2>Что ещё проверить</h2>
+  <p class="h2sub">Места, где мы не уверены. Под каждым — как это выяснить.</p>
+  <div class="checks" id="checks"></div>
+</section>
+<div class="foot">Демонстрация технологии: 7 вымышленных персонажей, новые условные портреты и синтетические связи. Исходники: люди.json, карточки и собрать_схему.py.</div>
+
+<div id="modal"><div class="mbox" id="mbox"></div></div>
+<div id="lb"><button class="x" title="Закрыть">×</button><button class="prev">‹</button><img alt=""><div class="cap"></div><button class="next">›</button></div>
+
+<script>
+const D = /*__DATA__*/null;
+const P = D.people, DR = D.direct, B = D.branches;
+const STATIC = new URLSearchParams(location.search).has("static");
+if (STATIC) document.body.classList.add("static");
+const CW = 232, CHW = 176, IND = 18, GAPC = 54, GAP = 46, MY = 46, SG = 42, TICK = 14, LGUT = 160, TOP = 96;
+const BADGE = {doc:"документ", word:"со слов", prob:"вероятно", patr:"по отчеству", unk:"неизвестно", self:"это я"};
+const RANK = {doc:0, word:1, prob:2, patr:3, unk:4, self:0};
+const DASH = {doc:"", word:"1.5 6", prob:"9 6", patr:"4 7", unk:"4 7", self:""};
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const col = id => (B[P[id].branch] || B.core).color;
+const ICON_MEDAL = '<svg viewBox="0 0 16 16"><path fill="currentColor" d="M5 1h6l-1.6 4.2A5 5 0 1 1 6.6 5.2zM8 7.2l1 2 2.2.3-1.6 1.5.4 2.2L8 12.1l-2 1.1.4-2.2-1.6-1.5 2.2-.3z"/></svg>';
+const ICON_CAM = '<svg viewBox="0 0 16 16"><path fill="currentColor" d="M5.5 2 4.6 3.5H2.5A1.5 1.5 0 0 0 1 5v7.5A1.5 1.5 0 0 0 2.5 14h11a1.5 1.5 0 0 0 1.5-1.5V5a1.5 1.5 0 0 0-1.5-1.5h-2.1L10.5 2zM8 5.5a3 3 0 1 1 0 6 3 3 0 0 1 0-6z"/></svg>';
+function initials(p){
+  const w = (p.surname + " " + p.name).replace(/[«»"()?.,]/g," ").split(/\s+/).filter(Boolean);
+  if (p.status === "patr" || w.length < 2) return (w[0]||"?")[0];
+  
+  return ((w[1]||"")[0] || "") + (w[0][0] || "");
+}
+const portrait = p => p.photos.find(f => !f.era);  // фото того времени (Викисклад) портретом не бывают
+function avatar(id, cls){
+  const p = P[id], ph = portrait(p);
+  return `<div class="${cls}" style="--bc:${col(id)}">${ph ? `<img src="${ph.src}" alt="">` : esc(initials(p))}</div>`;
+}
+const isFull = id => id in DR;
+
+// ---------- легенда ----------
+document.getElementById("legend").innerHTML =
+  `<span class="it"><span class="sw"></span>документ</span><span class="it"><span class="sw word"></span>со слов семьи</span>` +
+  `<span class="it"><span class="sw prob"></span>вероятно</span><span class="it"><span class="sw patr"></span>известно только по отчеству</span><span class="sep"></span>` +
+  Object.entries(B).filter(([k]) => k !== "core").map(([k,b]) => `<span class="it"><span class="dot" style="background:${b.color}"></span>${esc(b.name)}</span>`).join("") +
+  `<span class="sep"></span><span class="hint">Линии — того же вида, что рамки: сплошная — по документу, точками — со слов, штрихами — вероятно.</span>`;
+
+// ---------- карточки на древе ----------
+const stage = document.getElementById("stage"), svg = document.getElementById("wires");
+const EL = {};
+function tags(p){
+  let t = "";
+  if (p.ww1) t += `<span class="tag">${ICON_MEDAL}Война 1914–1918</span>`;
+  if (p.war) t += `<span class="tag">${ICON_MEDAL}Война 1941–1945</span>`;
+  if (p.photos.length) t += `<span class="tag ph">${ICON_CAM}${p.photos.length}</span>`;
+  return t;
+}
+function makeCard(id){
+  const p = P[id], d = document.createElement("div");
+  d.className = "card s-" + p.status; d.dataset.id = id; d.style.setProperty("--bc", col(id));
+  d.innerHTML = (p.rel ? `<div class="rl">${esc(p.rel)}</div>` : "") +
+    `<div class="hd">${avatar(id, "ava")}<div><div class="sn">${esc(p.surname)}</div>${p.name ? `<div class="nm">${esc(p.name)}</div>` : ""}</div></div>` +
+    (p.maiden ? `<div class="md">${esc(p.maiden)}</div>` : "") +
+    (p.dates ? `<div class="dt">${esc(p.dates)}</div>` : "") + (p.place ? `<div class="pl">${esc(p.place)}</div>` : "") +
+    (p.short ? `<div class="sm">${p.short}</div>` : "") +
+    `<div class="ft"><span class="badge b-${p.status}">${BADGE[p.status]||""}</span>${tags(p)}</div>`;
+  stage.appendChild(d); EL[id] = d; return d;
+}
+function makeChip(id, extra, w){
+  const p = P[id], d = document.createElement("div");
+  d.className = "chip s-" + p.status + (extra ? " " + extra : ""); d.dataset.id = id; d.style.setProperty("--bc", col(id));
+  if (w) d.style.width = w + "px";
+  const nm = p.surname && p.name && !/^[«"]/.test(p.name) ? `<span>${esc(p.surname)}</span> ${esc(p.name)}` : `<span>${esc(p.surname)}</span> ${esc(p.name)}`;
+  d.innerHTML = (p.rel ? `<div class="cr">${esc(p.rel)}</div>` : "") + `<div class="cn">${nm}</div>` +
+    (p.dates ? `<div class="cd">${esc(p.dates)}</div>` : "") + (p.war || p.ww1 || p.photos.length ? `<div>${tags(p)}</div>` : "");
+  stage.appendChild(d); EL[id] = d; return d;
+}
+for (const id in DR) makeCard(id);
+for (const id in D.sibs) D.sibs[id].forEach(c => makeChip(c));
+for (const id in D.side) D.side[id].forEach(g => { makeChip(g.spouse, "spouse"); g.kids.forEach(k => makeChip(k)); });
+for (const s in D.up){ D.up[s].parents.forEach(p => makeChip(p)); D.up[s].sibs.forEach(c => makeChip(c)); }
+// под маленькой карточкой — муж или жена, ниже дети (каждое поколение — уже на IND), и так вниз
+function makeUnder(c, w){ const u = D.under[c]; if (!u) return;
+  u.spouses.forEach(s => makeChip(s, "spouse", w)); u.kids.forEach(k => { makeChip(k, "", w - IND); makeUnder(k, w - IND); }); }
+for (const id in D.sibs) D.sibs[id].forEach(c => makeUnder(c, CHW));
+for (const id in D.side) D.side[id].forEach(g => g.kids.forEach(k => makeUnder(k, CHW)));
+for (const s in D.up) D.up[s].sibs.forEach(c => makeUnder(c, CHW));
+
+const BL = D.below || {spouses: [], kids: []};
+BL.spouses.forEach(makeCard); BL.kids.forEach(makeCard);
+
+// ---------- раскладка ----------
+const W = e => e.offsetWidth, H = e => e.offsetHeight;
+const sideDir = id => DR[id].role === "h" ? -1 : 1;
+const sideW = id => (D.side[id]||[]).length * (SG + CHW);
+const sibsOf = id => D.sibs[id] || [];
+const nL = id => Math.ceil(sibsOf(id).length / 2), nR = id => sibsOf(id).length - nL(id);
+const sibSpan = n => n ? 14 + n * (CHW + 10) - 10 : 0;
+// второй супруг: его середина относительно человека; его родители — над ним, братья и сёстры — на черте в сторону от древа
+const sideC = (id, si) => sideDir(id) * (CW/2 + SG + si*(SG+CHW) + CHW/2);
+const upX = (n, i) => (i - (n-1)/2) * (CHW + 28);
+const upSt = (id, si) => Math.max(14, (sideDir(id) > 0 ? sibSpan(nR(id)) : sibSpan(nL(id))) + 24 - Math.abs(sideC(id, si)));
+// Контуры: для каждого «этажа» (строка карточек = 2g, промежуток над строкой g = 2g+1) — самый левый и самый правый край
+// поддерева относительно человека. Пары родителей сдвигаются друг к другу, пока на каком-то этаже не останется зазор GAP.
+const addC = (C, k, a, b) => { if (!C[k]) C[k] = [a, b]; else { C[k][0] = Math.min(C[k][0], a); C[k][1] = Math.max(C[k][1], b); } };
+const shiftMerge = (T, C, dx) => { for (const k in C) addC(T, k, C[k][0] + dx, C[k][1] + dx); };
+function ownC(id){
+  const g = DR[id].gen, C = {}, sw = sideW(id), dir = sideDir(id), n = (D.side[id]||[]).length;
+  addC(C, 2*g, -CW/2 - (dir < 0 ? sw : 0), CW/2 + (dir > 0 ? sw : 0));
+  if (n){ const far = CW/2 + SG/2 + (n-1)*(SG+CHW) + 14 + CHW; if (dir > 0) addC(C, 2*g-1, CW/2, far); else addC(C, 2*g-1, -far, -CW/2); }
+  if (sibsOf(id).length) addC(C, 2*g+1, -Math.max(8, sibSpan(nL(id))), Math.max(8, sibSpan(nR(id))));
+  if (id === D.root){ const ns = BL.spouses.length, nk = BL.kids.length, mid = ns ? CW/2 + GAPC/2 : 0;
+    if (ns) addC(C, 0, -CW/2, CW/2 + ns*(GAPC + CW));
+    if (nk) addC(C, -2, mid - (nk*(CW+GAPC) - GAPC)/2, mid + (nk*(CW+GAPC) - GAPC)/2); }
+  (D.side[id]||[]).forEach((s, si) => { const u = D.up[s.spouse]; if (!u) return;
+    const sc = sideC(id, si), n = u.parents.length, half = upX(n, n-1) + CHW/2;
+    addC(C, 2*g+2, sc - half - 14, sc + half + 14);
+    if (u.sibs.length){ const far = upSt(id, si) + u.sibs.length*(CHW+10) - 10;
+      if (dir > 0) addC(C, 2*g+1, sc - 8, sc + far); else addC(C, 2*g+1, sc - far, sc + 8); }
+  });
+  return C;
+}
+function contour(id){
+  const d = DR[id], own = ownC(id), C = {}; shiftMerge(C, own, 0);
+  if (d.father){
+    const F = contour(d.father), M = contour(d.mother), kS = 2*d.gen + 1;
+    let h = (CW + GAPC)/2;
+    for (const k in F) if (M[k]) h = Math.max(h, (F[k][1] - M[k][0] + GAP)/2);
+    if (own[kS]){ if (F[kS]) h = Math.max(h, F[kS][1] - own[kS][0] + 18); if (M[kS]) h = Math.max(h, own[kS][1] - M[kS][0] + 18); }
+    d.h = h; shiftMerge(C, F, -h); shiftMerge(C, M, h);
+  } else if (d.single){ shiftMerge(C, contour(d.single), 0); }
+  return d.C = C;
+}
+const RC = contour(D.root);
+const minAll = Math.min(...Object.values(RC).map(v => v[0]));
+(function place(id, x){ const d = DR[id]; d.x = x;
+  if (d.father){ place(d.father, x - d.h); place(d.mother, x + d.h); } else if (d.single) place(d.single, x); })(D.root, LGUT + 24 - minAll);
+const maxGen = Math.max(...Object.values(DR).map(d => d.gen));
+const rows = {}; for (const id in DR) (rows[DR[id].gen] ||= []).push(id);
+const cardH = {}, rowTop = {}, gapH = {};
+for (let g = 0; g <= maxGen; g++){
+  cardH[g] = Math.max(...rows[g].map(id => H(EL[id])), ...rows[g].flatMap(id => (D.side[id]||[]).map(s => H(EL[s.spouse]) + 10)),
+    ...(rows[g-1]||[]).flatMap(id => (D.side[id]||[]).flatMap(s => (D.up[s.spouse]?.parents||[]).map(p => H(EL[p])))));
+}
+// высота столбика под маленькой карточкой: супруги (через кольцо) и дети со своими столбиками
+function underH(c){ const u = D.under[c]; if (!u) return 0;
+  return u.spouses.reduce((a, s) => a + 14 + H(EL[s]), 0) + u.kids.reduce((a, k) => a + 8 + H(EL[k]) + underH(k), 0); }
+function kidsColH(group){
+  return group.kids.reduce((h, k) => h + H(EL[k]) + 10 + underH(k), 0);
+}
+for (let g = maxGen; g >= 1; g--){
+  let need = 0;
+  const colH = c => H(EL[c]) + underH(c);
+  rows[g-1].forEach(id => { if (sibsOf(id).length) need = Math.max(need, 24 + TICK + Math.max(...sibsOf(id).map(colH)) + 18); });
+  rows[g].forEach(id => (D.side[id]||[]).forEach(s => need = Math.max(need, 26 + kidsColH(s) + 10)));
+  rows[g-1].forEach(id => (D.side[id]||[]).forEach(s => { const u = D.up[s.spouse];
+    if (u && u.sibs.length) need = Math.max(need, 24 + TICK + Math.max(...u.sibs.map(c => H(EL[c]) + underH(c))) + 18); }));
+  gapH[g] = Math.max(78, need + 34);
+}
+rowTop[maxGen] = TOP;
+for (let g = maxGen; g >= 1; g--) rowTop[g-1] = rowTop[g] + cardH[g] + gapH[g];
+const put = (id, x, y) => { const e = EL[id]; e.style.left = x + "px"; e.style.top = y + "px"; };
+for (const id in DR) put(id, DR[id].x - CW/2, rowTop[DR[id].gen]);
+
+// ---------- линии ----------
+const lines = [];
+function path(d, opt){
+  const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  p.setAttribute("d", d); p.setAttribute("fill", "none");
+  p.setAttribute("stroke", opt.color); p.setAttribute("stroke-width", opt.w || 2.2); p.setAttribute("stroke-linecap", "round");
+  if (opt.dash) p.setAttribute("stroke-dasharray", opt.dash);
+  p.dataset.c = opt.c || ""; svg.appendChild(p); lines.push(p); return p;
+}
+const weakest = (...st) => st.filter(Boolean).sort((a,b) => (RANK[b]??9) - (RANK[a]??9))[0] || "word";
+const linkSt = (child, ...ps) => weakest(...ps.map(p => (D.link[child]||{})[p]));
+const ring = (x, y, c) => { const r = document.createElementNS("http://www.w3.org/2000/svg","circle");
+  r.setAttribute("cx", x); r.setAttribute("cy", y); r.setAttribute("r", 5); r.setAttribute("fill", "#fff"); r.setAttribute("stroke", c); r.setAttribute("stroke-width", 2); svg.appendChild(r); };
+// столбик под маленькой карточкой c (низ карточки — y): муж или жена — через кольцо, дети — лесенкой со стороны dir; возвращает новый низ
+function placeUnder(c, left, y, dir){
+  const u = D.under[c]; if (!u) return y;
+  const w = W(EL[c]), xm = left + w/2;
+  u.spouses.forEach(s => { const t = y + 14; put(s, left, t);
+    path(`M${xm},${y} V${t}`, {color:"#9c9387", w:2, c:s + "," + c}); ring(xm, y + 7, "#9c9387"); y = t + H(EL[s]); });
+  const kw = w - IND, sx = dir > 0 ? left + 9 : left + w - 9, from = y;
+  u.kids.forEach(k => {
+    const t = y + 8, kl = dir > 0 ? left + IND : left; put(k, kl, t);
+    path(`M${sx},${from} V${t + H(EL[k])/2} H${dir > 0 ? kl : kl + kw}`, {color:col(k), dash:DASH[linkSt(k, ...((D.fam[k]||{}).parents||[]))], c:k});
+    y = placeUnder(k, kl, t + H(EL[k]), dir);
+  });
+  return y;
+}
+for (const id in DR){
+  const d = DR[id], g = d.gen, x = d.x, top = rowTop[g];
+  if (d.father){
+    const yM = rowTop[g+1] + MY, xf = DR[d.father].x + CW/2, xm = DR[d.mother].x - CW/2;
+    path(`M${xf},${yM} H${xm}`, {color:"#9c9387", w:2, c:id + "," + d.father + "," + d.mother});
+    const st = linkSt(id, d.father, d.mother);
+    path(`M${x},${yM} V${top}`, {color:col(id), dash:DASH[st], c:id});
+    ring(x, yM, "#9c9387");
+  } else if (d.single){
+    const pTop = rowTop[g+1], pH = H(EL[d.single]);
+    path(`M${x},${pTop + pH} V${top}`, {color:col(id), dash:DASH[linkSt(id, d.single)], c:id});
+  }
+  // братья и сёстры (и при двух известных родителях, и при одном)
+  const sibs = (d.father || d.single) ? sibsOf(id) : [];
+  if (sibs.length){
+      const yB = rowTop[g+1] + cardH[g+1] + 24, yC = yB + TICK;
+      const centers = [x];
+      sibs.forEach((c, i) => {
+        const left = i < nL(id);
+        const k = left ? i : i - nL(id);
+        const cx = left ? x - 14 - k*(CHW+10) - CHW/2 : x + 14 + k*(CHW+10) + CHW/2;
+        put(c, cx - CHW/2, yC); centers.push(cx);
+        path(`M${cx},${yB} V${yC}`, {color:col(c), dash:DASH[linkSt(c, ...((D.fam[c]||{}).parents||[]))], c:c});
+        // муж или жена и дети брата/сестры — столбиком под его карточкой (Сергей Евдокимович под Евдокимом, Варвара под Григорием)
+        placeUnder(c, cx - CHW/2, yC + H(EL[c]), 1);
+      });
+      path(`M${Math.min(...centers)},${yB} H${Math.max(...centers)}`, {color:col(id), w:2, c:sibs.join(",")});
+    }
+  // второй брак: супруг сбоку, дети — столбиком под ним
+  (D.side[id]||[]).forEach((s, si) => {
+    const dir = sideDir(id), e = EL[s.spouse];
+    const edge = x + dir * CW/2, sx = edge + dir * (SG + si*(SG+CHW));
+    const sLeft = dir > 0 ? sx : sx - CHW;
+    put(s.spouse, sLeft, top + 6);
+    // его родители — над ним, братья и сёстры — на черте рядом; линии того же вида, что связь (гипотеза — штрихами)
+    const u = D.up[s.spouse];
+    if (u && rowTop[g+1] !== undefined){
+      const sc = sLeft + CHW/2, pTop = rowTop[g+1], sTop = top + 6, n = u.parents.length, stP = linkSt(s.spouse, ...u.parents);
+      u.parents.forEach((p, i) => put(p, sc + upX(n, i) - CHW/2, pTop));
+      if (n === 1) path(`M${sc},${pTop + H(EL[u.parents[0]])} V${sTop}`, {color:col(s.spouse), dash:DASH[stP], c:s.spouse});
+      else {
+        const yP = pTop + MY;
+        path(`M${sc + upX(n, 0) + CHW/2},${yP} H${sc + upX(n, n-1) - CHW/2}`, {color:"#9c9387", w:2, c:u.parents.join(",")});
+        path(`M${sc},${yP} V${sTop}`, {color:col(s.spouse), dash:DASH[stP], c:s.spouse}); ring(sc, yP, "#9c9387");
+      }
+      if (u.sibs.length){
+        const yB = pTop + cardH[g+1] + 24, yC = yB + TICK, st = upSt(id, si), cs = [sc];
+        u.sibs.forEach((c, k) => {
+          const cx = sc + dir * (st + k*(CHW+10) + CHW/2); put(c, cx - CHW/2, yC); cs.push(cx);
+          path(`M${cx},${yB} V${yC}`, {color:col(c), dash:DASH[linkSt(c, ...u.parents)], c:c});
+          placeUnder(c, cx - CHW/2, yC + H(EL[c]), dir);
+        });
+        path(`M${Math.min(...cs)},${yB} H${Math.max(...cs)}`, {color:col(s.spouse), w:2, dash:DASH[stP], c:u.sibs.join(",")});
+      }
+    }
+    const yM = top + MY, xs = edge + dir * (SG/2 + si*(SG+CHW));
+    path(`M${edge},${yM} H${sx}`, {color:"#9c9387", w:2, dash:"6 5", c:s.spouse + "," + id});
+    ring(xs, yM, "#9c9387");
+    let y = top + cardH[g] + 24, last = yM;
+    s.kids.forEach(k => {
+      const kx = dir > 0 ? xs + 14 : xs - 14 - CHW;
+      put(k, kx, y);
+      const cy = y + H(EL[k])/2; last = cy;
+      path(`M${xs},${cy} H${dir > 0 ? kx : kx + CHW}`, {color:col(k), dash:DASH[linkSt(k, id, s.spouse)], c:k});
+      y = placeUnder(k, kx, y + H(EL[k]), dir) + 10;
+    });
+    if (s.kids.length) path(`M${xs},${yM} V${last}`, {color:col(id), w:2, c:s.kids.join(",")});
+  });
+}
+// у корня: жена — рядом справа (линия брака с кольцом), дети — строкой ниже, линия от кольца
+if (BL.spouses.length || BL.kids.length){
+  const x0 = DR[D.root].x, top0 = rowTop[0], yM = top0 + MY;
+  let mid = x0, bot = top0 + H(EL[D.root]);
+  BL.spouses.forEach((s, i) => {
+    const l = x0 + CW/2 + GAPC + i*(CW + GAPC); put(s, l, top0); bot = Math.max(bot, top0 + H(EL[s]));
+    path(`M${l - GAPC},${yM} H${l}`, {color:"#9c9387", w:2, c:s + "," + D.root});
+    if (!i){ mid = l - GAPC/2; ring(mid, yM, "#9c9387"); }
+  });
+  if (BL.kids.length){
+    rowTop[-1] = bot + 78; cardH[-1] = Math.max(...BL.kids.map(k => H(EL[k])));
+    const n = BL.kids.length, yB = rowTop[-1] - 24, cs = [];
+    BL.kids.forEach((k, i) => { const cx = mid + (i - (n-1)/2) * (CW + GAPC); put(k, cx - CW/2, rowTop[-1]); cs.push(cx);
+      path(`M${cx},${n > 1 ? yB : yM} V${rowTop[-1]}`, {color:col(k), dash:DASH[linkSt(k, D.root, ...BL.spouses)], c:k}); });
+    if (n > 1){ path(`M${mid},${yM} V${yB}`, {color:col(D.root), w:2, c:BL.kids.join(",")}); path(`M${Math.min(...cs)},${yB} H${Math.max(...cs)}`, {color:col(D.root), w:2, c:BL.kids.join(",")}); }
+  }
+}
+
+// ---------- подложки веток и подписи поколений ----------
+let stageW = 0, stageH = 0;
+for (const id in EL){ const e = EL[id]; stageW = Math.max(stageW, e.offsetLeft + W(e)); stageH = Math.max(stageH, e.offsetTop + H(e)); }
+stageW += 40; stageH += 36;
+// зона рода — ступенчатая фигура по контуру ветки: на каждом этаже — от самого левого до самого правого края
+const zoneSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+zoneSvg.setAttribute("class", "zones"); zoneSvg.style.cssText = "position:absolute;left:0;top:0;overflow:visible;pointer-events:none";
+stage.insertBefore(zoneSvg, stage.firstChild);
+function levelY(k){
+  const g = Math.floor(k / 2);
+  if (k % 2 === 0) return [rowTop[g] - 16, rowTop[g] + cardH[g] + 14];
+  return [rowTop[g+1] + cardH[g+1] + 14, rowTop[g] - 16];
+}
+for (const [b, r] of Object.entries(D.branchRoots)){
+  const d = DR[r], c = B[b].color, base = 2 * d.gen;
+  const ks = Object.keys(d.C).map(Number).filter(k => k >= base).sort((a, b) => b - a); // сверху вниз
+  const top = ks[0], seg = [];
+  for (let k = top; k >= base; k--){
+    let v = d.C[k];
+    if (!v){ let j = k - 1; while (j >= base && !d.C[j]) j--; v = d.C[j] || d.C[base]; }
+    const [y1, y2] = levelY(k);
+    seg.push({x1: d.x + v[0] - 18, x2: d.x + v[1] + 18, y1: k === top ? y1 - 56 : y1, y2});
+  }
+  // склеиваем этажи: соседние этажи стыкуются по горизонтали
+  for (let i = 1; i < seg.length; i++){ seg[i].y1 = seg[i-1].y2; }
+  let dd = `M${seg[0].x1},${seg[0].y1} H${seg[0].x2}`;
+  seg.forEach((s, i) => { if (i) dd += ` H${s.x2}`; dd += ` V${s.y2}`; });
+  dd += ` H${seg[seg.length-1].x1}`;
+  for (let i = seg.length - 1; i >= 0; i--){ dd += ` V${seg[i].y1}`; if (i) dd += ` H${seg[i-1].x1}`; }
+  dd += " Z";
+  const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  p.setAttribute("d", dd); p.setAttribute("fill", c); p.setAttribute("fill-opacity", ".06");
+  p.setAttribute("stroke", c); p.setAttribute("stroke-opacity", ".3"); p.setAttribute("stroke-width", "1.5"); p.setAttribute("stroke-linejoin", "round");
+  zoneSvg.appendChild(p);
+  const z = document.createElement("div"); z.className = "zone";
+  z.style.cssText = `left:${seg[0].x1}px;top:${seg[0].y1}px`;
+  z.innerHTML = `<div class="zl" style="color:${c}">${esc(B[b].name)}</div>`;
+  stage.insertBefore(z, zoneSvg.nextSibling);
+}
+for (let g = 0; g <= maxGen; g++){
+  const l = document.createElement("div"); l.className = "genl";
+  l.style.top = (rowTop[g] + 10) + "px";
+  l.innerHTML = `поколение ${g+1}<b>${esc(D.genLabels[g] || "")}</b>`;
+  stage.appendChild(l);
+}
+if (rowTop[-1] !== undefined){
+  const l = document.createElement("div"); l.className = "genl";
+  l.style.top = (rowTop[-1] + 10) + "px"; l.innerHTML = `следующее<b>Дети</b>`; stage.appendChild(l);
+}
+stage.style.width = stageW + "px"; stage.style.height = stageH + "px";
+svg.setAttribute("width", stageW); svg.setAttribute("height", stageH);
+
+// ---------- подсветка линии рода ----------
+const childOf = {}; for (const id in DR){ const d = DR[id]; ["father","mother","single"].forEach(k => d[k] && (childOf[d[k]] = id)); }
+function highlight(id){
+  const on = new Set([id]), lineIds = new Set([id]);
+  (D.fam[id]?.parents || []).forEach(p => on.add(p));
+  let c = id; while (childOf[c]){ c = childOf[c]; on.add(c); lineIds.add(c); (D.fam[c]?.parents || []).forEach(p => on.add(p)); }
+  for (const s of (D.fam[id]?.spouses || [])) on.add(s);
+  stage.classList.add("hlmode"); svg.classList.add("hlmode");
+  for (const k in EL) EL[k].classList.toggle("hl", on.has(k));
+  lines.forEach(l => l.classList.toggle("hl", l.dataset.c.split(",").some(x => lineIds.has(x))));
+}
+function unhighlight(){ stage.classList.remove("hlmode"); svg.classList.remove("hlmode"); }
+for (const k in EL){ EL[k].addEventListener("mouseenter", () => highlight(k)); EL[k].addEventListener("mouseleave", unhighlight); }
+
+// ---------- масштаб и перетаскивание ----------
+const vp = document.getElementById("viewport");
+let S = 1, TX = 0, TY = 0;
+const apply = () => stage.style.transform = `translate(${TX}px,${TY}px) scale(${S})`;
+function sizeVp(){ if (!STATIC) vp.style.height = Math.max(460, window.innerHeight - vp.offsetTop - 14) + "px"; }
+function fit(){
+  sizeVp();
+  const w = vp.clientWidth, h = vp.clientHeight, topRoom = 58;
+  S = Math.min(1, Math.max(.12, Math.min((w - 30) / stageW, (h - topRoom - 16) / stageH)));
+  TX = (w - stageW * S) / 2; TY = topRoom + Math.max(0, (h - topRoom - 16 - stageH * S) / 2); apply();
+}
+function zoomAt(f, cx, cy){ const ns = Math.min(2.2, Math.max(.15, S * f)); TX = cx - (cx - TX) * ns / S; TY = cy - (cy - TY) * ns / S; S = ns; apply(); }
+function focusOn(id){
+  const e = EL[id]; if (!e) return; const w = vp.clientWidth, h = vp.clientHeight;
+  S = Math.max(S, .85); TX = w/2 - (e.offsetLeft + W(e)/2) * S; TY = h/2 - (e.offsetTop + H(e)/2) * S; apply();
+}
+if (!STATIC){
+  fit(); window.addEventListener("resize", fit);
+  vp.addEventListener("wheel", e => { e.preventDefault(); const r = vp.getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 1.12 : 1/1.12, e.clientX - r.left, e.clientY - r.top); }, {passive:false});
+  let drag = null, moved = false;
+  vp.addEventListener("pointerdown", e => { if (e.target.closest(".toolbar")) return; drag = {x:e.clientX, y:e.clientY, tx:TX, ty:TY}; moved = false; });
+  window.addEventListener("pointermove", e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!moved && Math.hypot(dx, dy) > 5){ moved = true; vp.classList.add("drag"); }
+    if (moved){ TX = drag.tx + dx; TY = drag.ty + dy; apply(); } });
+  window.addEventListener("pointerup", () => { drag = null; setTimeout(() => moved = false, 0); vp.classList.remove("drag"); });
+  vp.addEventListener("click", e => { if (moved) return; const c = e.target.closest("[data-id]"); if (c) openCard(c.dataset.id); });
+  document.getElementById("zin").onclick = () => zoomAt(1.25, vp.clientWidth/2, vp.clientHeight/2);
+  document.getElementById("zout").onclick = () => zoomAt(1/1.25, vp.clientWidth/2, vp.clientHeight/2);
+  document.getElementById("zfit").onclick = fit;
+} else {
+  vp.style.width = stageW + "px"; vp.style.height = stageH + "px";
+}
+const pick = document.getElementById("pick");
+Object.keys(P).sort((a,b) => (P[a].surname + P[a].name).localeCompare(P[b].surname + P[b].name, "ru"))
+  .forEach(id => pick.insertAdjacentHTML("beforeend", `<option value="${id}">${esc(P[id].surname)} ${esc(P[id].name)}</option>`));
+pick.onchange = () => { if (pick.value){ focusOn(pick.value); openCard(pick.value); pick.value = ""; } };
+
+// ---------- указатель и «что проверить» ----------
+const groups = {};
+for (const id in P) (groups[P[id].branch] ||= []).push(id);
+document.getElementById("idx").innerHTML = Object.keys(B).filter(b => groups[b]).map(b =>
+  `<div class="grp"><h3 style="color:${B[b].color}">${esc(B[b].name)}</h3>` +
+  groups[b].map(id => `<a data-open="${id}">${esc(P[id].surname)} ${esc(P[id].name)} <small>— ${esc(P[id].rel || "")}</small>${P[id].offtree ? `<span class="off">· не на схеме</span>` : ""}</a>`).join("") + `</div>`).join("");
+document.getElementById("checks").innerHTML = (D.check||[]).map(c =>
+  `<div class="ck"><h3>${esc(c.title)}</h3><div class="who">${esc(c.who)}</div><p>${esc(c.known)}</p><p class="how"><b>Как проверить:</b> ${esc(c.how)}</p></div>`).join("");
+document.getElementById("places").innerHTML = (D.places||[]).map((pl, i) =>
+  `<div class="pl-card" data-place="${i}"><h3>${esc(pl.title)}</h3><p>${pl.short}</p></div>`).join("") || `<p class="h2sub">Пока нет.</p>`;
+document.addEventListener("click", e => {
+  const a = e.target.closest("[data-open]"); if (a){ e.preventDefault(); openCard(a.dataset.open); return; }
+  const pl = e.target.closest("[data-place]"); if (pl){ e.preventDefault(); openPlace(+pl.dataset.place); }
+});
+
+// ---------- большая карточка ----------
+const modal = document.getElementById("modal"), mbox = document.getElementById("mbox");
+let gallery = [], gi = 0;
+const pill = id => P[id] ? `<span class="pill" data-open="${id}" style="--bc:${col(id)}">${esc(P[id].surname)} ${esc(P[id].name)}${/\d/.test(P[id].dates || "") ? ` <small>${esc(P[id].dates)}</small>` : ""}</span>` : "";
+function famBlock(id){
+  const f = D.fam[id] || {}, g = (t, a) => a && a.length ? `<div class="fg"><b>${t}</b>${a.map(pill).join("")}</div>` : "";
+  const html = g("Родители", f.parents) + g("Муж, жена", f.spouses) + g("Дети", f.children) + g("Братья и сёстры", f.sibs) + g("Братья и сёстры по одному из родителей", f.half);
+  return html ? `<div class="fam">${html}</div>` : "";
+}
+function warTab(w){
+  let h = "";
+  if (w.facts.length) h += `<dl class="facts">${w.facts.map(([a,b]) => `<dt>${esc(a)}</dt><dd>${b}</dd>`).join("")}</dl>`;
+  h += w.intro || "";
+  if (w.awards.length){
+    h += `<h4>Награды</h4><div class="awards">` + w.awards.map(a =>
+      `<div class="aw">${a.img ? `<img src="${a.img}" alt="" data-zoom="${a.img}" data-cap="${esc(a.name.replace(/<[^>]+>/g,""))}">` : ""}<div>` +
+      `<div class="an">${a.name}</div><div class="ad">${[a.date, a.order].filter(Boolean).join(" · ")}</div>${a.text ? `<div class="at">${a.text}</div>` : ""}</div></div>`).join("") + `</div>`;
+  }
+  if (w.path.length){
+    h += `<h4>Боевой путь</h4>` + (w.path_note ? `<div class="note">${w.path_note}</div>` : "") +
+      `<div class="tl">${w.path.map(([a,b]) => `<div class="ti">${a ? `<div class="tw">${a}</div>` : ""}<div class="tt">${b}</div></div>`).join("")}</div>`;
+  }
+  if (w.docs.length) h += `<h4>Документы</h4><div class="gal docs">${w.docs.map(d => `<figure data-zoom="${d.src}" data-cap="${esc(d.cap)}"><img src="${d.src}" alt="" loading="lazy"><figcaption>${esc(d.cap)}</figcaption></figure>`).join("")}</div>`;
+  h += w.more || "";
+  return h;
+}
+function openCard(id){
+  const p = P[id]; if (!p) return;
+  const c = col(id);
+  mbox.style.setProperty("--bc", c);
+  const folder = `Схема/фото/${id} — ${(p.surname + " " + p.name).replace(/[«»"?()<>:/\\|*]/g, "").replace(/\s+/g, " ").trim().slice(0, 60)}`;
+  const tabs = [["life", "Жизнь"]];
+  if (p.ww1) tabs.push(["ww1", "Война 1914–1918"]);
+  if (p.war) tabs.push(["war", "Война 1941–1945"]);
+  tabs.push(["photo", "Фото" + (p.photos.length ? `<span class="n">${p.photos.length}</span>` : "")]);
+  if (p.sources) tabs.push(["src", "Источники"]);
+  const famPh = p.photos.filter(f => !f.era), eraPh = p.photos.filter(f => f.era);
+  const fig = f => `<figure data-zoom="${f.src}" data-cap="${esc([f.cap, f.credit].filter(Boolean).join(" — "))}"><img src="${f.src}" alt="" loading="lazy">` +
+    (f.cap || f.credit ? `<figcaption>${esc(f.cap)}${f.credit ? `<small>${esc(f.credit)}</small>` : ""}</figcaption>` : "") + `</figure>`;
+  let photoHtml = famPh.length
+    ? (eraPh.length ? `<h4>Семейные фото</h4>` : "") + `<div class="gal">${famPh.map(fig).join("")}</div>`
+    : `<div class="empty${eraPh.length ? " small" : ""}">Семейных фотографий пока нет.<br>Положите снимки в папку <code>${esc(folder)}</code><br>и пересоберите древо командой <code>py собрать_схему.py</code> в папке «Схема».</div>`;
+  if (eraPh.length) photoHtml += `<h4>Фото того времени</h4><div class="note"><b>Фото того времени: техника, оружие, места, карты — не самого человека.</b> Снимки — из открытых источников (Викисклад, PastVu, музеи, краеведческие сайты); источник и автор — под каждым.</div>` +
+    `<div class="gal era">${eraPh.map(fig).join("")}</div>`;
+  mbox.innerHTML =
+    `<div class="mhead">${portrait(p) ? `<div class="big" data-zoom="${portrait(p).src}" data-cap="${esc(portrait(p).cap)}"><img src="${portrait(p).src}" alt=""></div>` : `<div class="big">${esc(initials(p))}</div>`}` +
+    `<div><div class="rl">${esc(p.rel || "")}${D.direct[id] ? "" : ""}</div><h2 class="serif">${esc(p.surname)} ${esc(p.name)}</h2>` +
+    (p.maiden ? `<div class="md">${esc(p.maiden)}</div>` : "") +
+    `<div class="meta">${p.dates ? `<span>${esc(p.dates)}</span>` : ""}${p.place ? `<span>${esc(p.place)}</span>` : ""}<span><span class="badge">${BADGE[p.status]||""}</span></span></div></div>` +
+    `<button class="mclose" title="Закрыть">×</button></div>` +
+    (p.short ? `<div class="mshort">${p.short}</div>` : "") +
+    `<div class="tabs">${tabs.map(([k,t], i) => `<button data-tab="${k}" class="${i ? "" : "on"}">${t}</button>`).join("")}</div>` +
+    `<div class="tab on" data-pane="life">${p.life || `<p class="src">Пока почти ничего не известно.</p>`}${famBlock(id)}</div>` +
+    (p.ww1 ? `<div class="tab" data-pane="ww1">${p.ww1}</div>` : "") +
+    (p.war ? `<div class="tab" data-pane="war">${warTab(p.war)}</div>` : "") +
+    `<div class="tab" data-pane="photo">${photoHtml}</div>` +
+    (p.sources ? `<div class="tab src" data-pane="src">${p.sources}</div>` : "");
+  mbox.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+    mbox.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === b));
+    mbox.querySelectorAll(".tab").forEach(x => x.classList.toggle("on", x.dataset.pane === b.dataset.tab));
+  });
+  mbox.querySelector(".mclose").onclick = closeCard;
+  modal.classList.add("open"); modal.scrollTop = 0; document.body.style.overflow = "hidden";
+  if (!STATIC) history.replaceState(null, "", "#" + id);
+}
+function openPlace(i){
+  const pl = (D.places||[])[i]; if (!pl) return;
+  mbox.style.setProperty("--bc", "#7a6a52");
+  const tabs = [["about", "О месте"]]; if (pl.sources) tabs.push(["src", "Источники"]);
+  mbox.innerHTML =
+    `<div class="mhead"><div class="big">⌂</div><div><div class="rl">место рода</div><h2 class="serif">${esc(pl.title)}</h2></div>` +
+    `<button class="mclose" title="Закрыть">×</button></div>` +
+    (pl.short ? `<div class="mshort">${pl.short}</div>` : "") +
+    `<div class="tabs">${tabs.map(([k,t], j) => `<button data-tab="${k}" class="${j ? "" : "on"}">${t}</button>`).join("")}</div>` +
+    `<div class="tab on" data-pane="about">${pl.about}</div>` + (pl.sources ? `<div class="tab src" data-pane="src">${pl.sources}</div>` : "");
+  mbox.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+    mbox.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === b));
+    mbox.querySelectorAll(".tab").forEach(x => x.classList.toggle("on", x.dataset.pane === b.dataset.tab));
+  });
+  mbox.querySelector(".mclose").onclick = closeCard;
+  modal.classList.add("open"); modal.scrollTop = 0; document.body.style.overflow = "hidden";
+}
+function closeCard(){ modal.classList.remove("open"); document.body.style.overflow = ""; if (!STATIC) history.replaceState(null, "", location.pathname + location.search); }
+modal.addEventListener("click", e => { if (e.target === modal) closeCard(); });
+// просмотр картинок
+const lb = document.getElementById("lb"), lbImg = lb.querySelector("img"), lbCap = lb.querySelector(".cap");
+function showLb(){ const g = gallery[gi]; lbImg.src = g.src; lbCap.textContent = g.cap || ""; lb.querySelector(".prev").style.display = lb.querySelector(".next").style.display = gallery.length > 1 ? "" : "none"; }
+mbox.addEventListener("click", e => {
+  const z = e.target.closest("[data-zoom]"); if (!z) return;
+  const all = [...mbox.querySelectorAll(".tab.on [data-zoom], .mhead [data-zoom]")];
+  gallery = all.map(x => ({src: x.dataset.zoom, cap: x.dataset.cap})); gi = Math.max(0, all.indexOf(z)); showLb(); lb.classList.add("open");
+});
+lb.querySelector(".x").onclick = () => lb.classList.remove("open");
+lb.querySelector(".prev").onclick = e => { e.stopPropagation(); gi = (gi - 1 + gallery.length) % gallery.length; showLb(); };
+lb.querySelector(".next").onclick = e => { e.stopPropagation(); gi = (gi + 1) % gallery.length; showLb(); };
+lb.addEventListener("click", e => { if (e.target === lb) lb.classList.remove("open"); });
+document.addEventListener("keydown", e => {
+  if (lb.classList.contains("open")){ if (e.key === "Escape") lb.classList.remove("open"); if (e.key === "ArrowLeft") lb.querySelector(".prev").click(); if (e.key === "ArrowRight") lb.querySelector(".next").click(); return; }
+  if (e.key === "Escape" && modal.classList.contains("open")) closeCard();
+});
+if (location.hash.length > 1){ const [hid, htab] = decodeURIComponent(location.hash.slice(1)).split(":"); if (P[hid]){ openCard(hid); if (htab){ const b = mbox.querySelector(`.tabs button[data-tab="${htab}"]`); if (b) b.click(); } } }
+
+// проверка: у каждой карточки на древе должно быть место (иначе она уезжает в левый верхний угол)
+const unplaced = Object.keys(EL).filter(k => !EL[k].style.left);
+document.body.setAttribute("data-unplaced", unplaced.join(","));
+// для сборщика картинки: размер страницы
+if (STATIC){
+  const pageW = Math.max(1200, stageW), pageH = document.documentElement.scrollHeight;
+  const st = document.createElement("style"); st.textContent = `@page{size:${pageW}px ${pageH}px;margin:0}`; document.head.appendChild(st);
+  document.body.setAttribute("data-stage-w", pageW); document.body.setAttribute("data-stage-h", pageH);
+}
+</script>
+</body>
+</html>
